@@ -60,6 +60,23 @@ export function BranchModal({ openingName, sourceLineName, initialPosition, pare
     update({ ...editor, activeLineId: line.id, moveIndex: index });
   }
 
+  useEffect(() => {
+    function handleHistoryKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=\"true\"]")) return;
+      if (!activeLine || isConfirming || discardPrompt) return;
+      if (event.key === "ArrowLeft" && editor.moveIndex > 0) {
+        event.preventDefault();
+        selectPosition(activeLine, editor.moveIndex - 1);
+      } else if (event.key === "ArrowRight" && editor.moveIndex < activeLine.moves.length) {
+        event.preventDefault();
+        selectPosition(activeLine, editor.moveIndex + 1);
+      }
+    }
+    window.addEventListener("keydown", handleHistoryKey);
+    return () => window.removeEventListener("keydown", handleHistoryKey);
+  }, [activeLine, discardPrompt, editor.moveIndex, isConfirming]);
+
   function handlePieceDrop({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) {
     if (!targetSquare || isConfirming || discardPrompt) return false;
     try { update(playBranchMove(editor, sourceSquare, targetSquare)); return true; }
