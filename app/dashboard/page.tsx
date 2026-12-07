@@ -150,6 +150,7 @@ export default function DashboardPage() {
   const [openingListError, setOpeningListError] = useState("");
   const [loadingOpeningId, setLoadingOpeningId] = useState<string | null>(null);
   const [expandedOpeningId, setExpandedOpeningId] = useState<string | null>(null);
+  const [collapsedVariationIds, setCollapsedVariationIds] = useState<Set<string>>(new Set());
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
   const [deletingOpeningId, setDeletingOpeningId] = useState<string | null>(null);
   const [deleteOpeningError, setDeleteOpeningError] = useState("");
@@ -1115,6 +1116,7 @@ export default function DashboardPage() {
     const nextAncestors = new Set(ancestors);
     nextAncestors.add(variation.id);
     const children = allVariations.filter((item) => item.parent_variation_id === variation.id);
+    const isCollapsed = collapsedVariationIds.has(variation.id);
 
     return (
       <div key={variation.id}>
@@ -1124,6 +1126,7 @@ export default function DashboardPage() {
             <button type="submit" className="rounded px-1.5 py-1 text-xs text-accent hover:bg-white/10">Save</button>
           </form>
         ) : <div className="group/variation flex items-center gap-1">
+          {children.length > 0 && <button type="button" onClick={() => setCollapsedVariationIds(current => { const next = new Set(current); if (next.has(variation.id)) next.delete(variation.id); else next.add(variation.id); return next; })} aria-expanded={!isCollapsed} aria-label={`${isCollapsed ? "Expand" : "Collapse"} ${variation.variation_name}`} title={isCollapsed ? "Expand" : "Collapse"} className="shrink-0 rounded p-1 text-muted hover:bg-white/10 hover:text-ink"><ChevronRight size={13} className={`transition-transform motion-reduce:transition-none ${isCollapsed ? "" : "rotate-90"}`} /></button>}
           <button
             type="button"
             onClick={() => requestNavigation({ type: "variation", opening, variation })}
@@ -1135,7 +1138,7 @@ export default function DashboardPage() {
           </button>
           <button type="button" onClick={() => beginSidebarRename("variation", variation.id, variation.variation_name)} aria-label={`Rename ${variation.variation_name}`} title="Rename" className="rounded p-1 text-muted opacity-0 transition-opacity hover:bg-white/10 hover:text-ink group-hover/variation:opacity-100 focus:opacity-100"><Pencil size={12} /></button>
         </div>}
-        {children.length > 0 && (
+        {children.length > 0 && !isCollapsed && (
           <div className="ml-3 border-l border-white/10 pl-2">
             {children.map((child) => renderSavedVariation(opening, child, allVariations, nextAncestors))}
           </div>
