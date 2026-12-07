@@ -7,6 +7,54 @@ export type RepertoireMove = {
   move_number: number;
 };
 
+export type RepertoireTreeNode = RepertoireMove & {
+  parent_node_id: string | null;
+  is_mainline: boolean;
+  variation_name: string | null;
+};
+
+/**
+ * Resolve one saved variation as its ancestor path plus its own principal line.
+ * A variation's continuation is explicit: only `is_mainline` children belong
+ * to that line. A lone sibling must never be adopted implicitly.
+ */
+export function variationPath(nodes: RepertoireTreeNode[], variationId: string) {
+  const byId = new Map(nodes.map((node) => [node.id, node]));
+  const root = byId.get(variationId);
+  if (!root?.variation_name) throw new Error("This saved variation could not be found.");
+
+  const ancestorPath: RepertoireTreeNode[] = [];
+  const visited = new Set<string>([root.id]);
+  let ancestorId = root.parent_node_id;
+  while (ancestorId) {
+    if (visited.has(ancestorId)) throw new Error(`The variation "${root.variation_name}" contains a cycle.`);
+    const ancestor = byId.get(ancestorId);
+    if (!ancestor) throw new Error(`The variation "${root.variation_name}" has a missing parent move.`);
+    ancestorPath.unshift(ancestor);
+    visited.add(ancestor.id);
+    ancestorId = ancestor.parent_node_id;
+  }
+
+  const path = [...ancestorPath, root];
+  let parentNodeId = root.id;
+  while (true) {
+    const mainlineChildren = nodes.filter(
+      (node) => node.parent_node_id === parentNodeId && node.is_mainline
+    );
+    if (mainlineChildren.length > 1) {
+      throw new Error(`The variation "${root.variation_name}" has multiple mainline continuations.`);
+    }
+    const nextNode = mainlineChildren[0];
+    if (!nextNode) break;
+    if (visited.has(nextNode.id)) throw new Error(`The variation "${root.variation_name}" contains a cycle.`);
+    path.push(nextNode);
+    visited.add(nextNode.id);
+    parentNodeId = nextNode.id;
+  }
+
+  return { root, ancestorPath, path };
+}
+
 export function moveLabel(move: RepertoireMove) {
   return `${move.move_number}${move.fen_after.split(" ")[1] === "b" ? "." : "..."} ${move.move_san}`;
 }

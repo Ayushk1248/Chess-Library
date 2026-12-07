@@ -12,7 +12,7 @@ loaded.paths = module.paths;
 loaded._compile(ts.transpileModule(fs.readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, filename);
-const { repertoireMoveRows, repertoirePosition, moveLabel } = loaded.exports;
+const { repertoireMoveRows, repertoirePosition, moveLabel, variationPath } = loaded.exports;
 
 function savedLine() {
   const chess = new Chess();
@@ -55,4 +55,28 @@ test('invalid saved positions are rejected before branching', () => {
   const path = savedLine();
   path[1].fen_after = new Chess().fen();
   assert.throws(() => repertoirePosition(path, 1, 2), /Could not replay saved move c5/);
+});
+
+test('variation paths keep sibling alternatives out of the selected line', () => {
+  const make = (id, parent, san, is_mainline, variation_name = null) => {
+    const chess = new Chess(parent?.fen_after);
+    const move = chess.move(san);
+    return { id, parent_node_id: parent?.id ?? null, move_san: move.san, fen_after: chess.fen(), move_number: Number(move.before.split(' ')[5]), is_mainline, variation_name };
+  };
+  const c4 = make('c4', null, 'c4', true);
+  const d5 = make('d5', c4, 'd5', false, 'Anglo Scandinavian');
+  const cxd5 = make('cxd5', d5, 'cxd5', true, 'Main Line');
+  const qxd5 = make('qxd5', cxd5, 'Qxd5', true);
+  const nc3 = make('nc3', qxd5, 'Nc3', true);
+  const qd8 = make('qd8', nc3, 'Qd8', false, 'Qd8 Line 1');
+  const qd6 = make('qd6', nc3, 'Qd6', false, 'Qd8 Line 2');
+
+  const anglo = variationPath([c4, d5, cxd5, qxd5, nc3, qd8, qd6], 'd5');
+  const main = variationPath([c4, d5, cxd5, qxd5, nc3, qd8, qd6], 'cxd5');
+  const firstQueen = variationPath([c4, d5, cxd5, qxd5, nc3, qd8, qd6], 'qd8');
+
+  assert.deepEqual(anglo.path.map(node => node.id), ['c4', 'd5', 'cxd5', 'qxd5', 'nc3']);
+  assert.deepEqual(main.path.map(node => node.id), ['c4', 'd5', 'cxd5', 'qxd5', 'nc3']);
+  assert.deepEqual(firstQueen.path.map(node => node.id), ['c4', 'd5', 'cxd5', 'qxd5', 'nc3', 'qd8']);
+  assert.equal(variationPath([c4, d5, cxd5, qxd5, nc3, qd8, qd6], 'qd6').path.at(-1).id, 'qd6');
 });

@@ -6,7 +6,7 @@ import Link from "next/link";
 import { Chess } from "chess.js";
 import { continuationToRemove } from "@/lib/repertoire-trim";
 import { TrimContinuationDialog } from "@/components/trim-continuation-dialog";
-import { moveLabel, repertoireMoveRows, repertoirePosition } from "@/lib/repertoire-navigation";
+import { moveLabel, repertoireMoveRows, repertoirePosition, variationPath } from "@/lib/repertoire-navigation";
 import { Chessboard } from "react-chessboard";
 import {
   Plus,
@@ -23,6 +23,7 @@ import {
   GitBranch,
   Undo2,
   Trash2,
+  Pencil,
   X,
 } from "lucide-react";
 import { useTheme } from "@/lib/theme-context";
@@ -173,6 +174,8 @@ export default function DashboardPage() {
   const [trimPlan, setTrimPlan] = useState<ContinuationRemoval | null>(null);
   const [removalUndo, setRemovalUndo] = useState<ContinuationRemoval | null>(null);
   const [trimError, setTrimError] = useState("");
+  const [sidebarRename, setSidebarRename] = useState<{ type: "opening" | "variation"; id: string; name: string } | null>(null);
+  const [sidebarRenameError, setSidebarRenameError] = useState("");
 
   useEffect(() => {
     let isMounted = true;
@@ -297,6 +300,59 @@ export default function DashboardPage() {
 
   function handleNavigateMove(step: number) {
     handleSelectMove(visibleMoveCount + step);
+  }
+
+  useEffect(() => {
+    function handleHistoryKey(event: KeyboardEvent) {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable=\"true\"], dialog")) return;
+      if (event.key === "ArrowLeft" && visibleMoveCount > 0) {
+        event.preventDefault();
+        handleNavigateMove(-1);
+      } else if (event.key === "ArrowRight" && visibleMoveCount < sanMoves.length) {
+        event.preventDefault();
+        handleNavigateMove(1);
+      }
+    }
+    window.addEventListener("keydown", handleHistoryKey);
+    return () => window.removeEventListener("keydown", handleHistoryKey);
+  }, [sanMoves.length, visibleMoveCount]);
+
+  function beginSidebarRename(type: "opening" | "variation", id: string, name: string) {
+    setSidebarRename({ type, id, name });
+    setSidebarRenameError("");
+  }
+
+  async function saveSidebarRename() {
+    if (!sidebarRename || !supabaseBrowser) return;
+    const name = sidebarRename.name.trim();
+    if (!name) { setSidebarRenameError("Enter a name."); return; }
+    setSidebarRenameError("");
+    try {
+      if (sidebarRename.type === "opening") {
+        const { error } = await supabaseBrowser.from("openings").update({ name }).eq("id", sidebarRename.id);
+        if (error) throw error;
+        setOpenings(current => current.map(opening => opening.id === sidebarRename.id ? { ...opening, name } : opening));
+        if (activeOpeningId === sidebarRename.id) setActiveOpening(name);
+      } else {
+        const variation = Object.values(variationsByOpening).flat().find(item => item.id === sidebarRename.id);
+        if (!variation) throw new Error("This variation could not be found.");
+        const { error } = await supabaseBrowser.from("opening_nodes").update({ variation_name: name }).eq("id", sidebarRename.id).eq("opening_id", variation.opening_id);
+        if (error) throw error;
+        setVariationsByOpening(current => {
+          const next = { ...current };
+          for (const [openingId, items] of Object.entries(next)) {
+            next[openingId] = items.map(item => item.id === sidebarRename.id ? { ...item, variation_name: name } : item);
+          }
+          return next;
+        });
+        setSessionNodes(current => current.map(node => node.id === sidebarRename.id ? { ...node, variation_name: name } : node));
+        if (activeOpeningId === variation.opening_id && currentPath[activeLineStartIndex] === variation.id) setActiveVariationName(name);
+      }
+      setSidebarRename(null);
+    } catch (error) {
+      setSidebarRenameError(error instanceof Error ? error.message : "Could not rename this item.");
+    }
   }
 
   function requestTrimContinuation() {
@@ -712,7 +768,6 @@ export default function DashboardPage() {
       setActiveOpening(opening.name);
       setActiveOpeningId(opening.id);
 
-      setExpandedOpeningId(opening.id);
     } catch (error) {
       setLineError(error instanceof Error ? error.message : "Could not load this opening.");
     } finally {
@@ -738,45 +793,13 @@ export default function DashboardPage() {
         ...node,
         isSaved: true,
       }));
-      const root = savedNodes.find(
-        (node) => node.id === variation.id && node.variation_name
-      );
-      if (!root) throw new Error("This saved variation could not be found.");
-
-      const ancestorPath: SessionNode[] = [];
-      const visitedNodeIds = new Set([root.id]);
-      let ancestorId = root.parent_node_id;
-      while (ancestorId) {
-        if (visitedNodeIds.has(ancestorId)) {
-          throw new Error(`The variation "${root.variation_name}" contains a cycle.`);
-        }
-        const ancestor = savedNodes.find((node) => node.id === ancestorId);
-        if (!ancestor) throw new Error(`The variation "${root.variation_name}" has a missing parent move.`);
-        ancestorPath.unshift(ancestor);
-        visitedNodeIds.add(ancestor.id);
-        ancestorId = ancestor.parent_node_id;
-      }
-
-      const variationPath = [...ancestorPath, root];
-      let parentNodeId = root.id;
-      while (true) {
-        const children = savedNodes.filter((node) => node.parent_node_id === parentNodeId);
-        const mainlineChildren = children.filter((node) => node.is_mainline);
-        if (mainlineChildren.length > 1) {
-          throw new Error(`The variation "${root.variation_name}" has multiple mainline continuations.`);
-        }
-        const nextNode = mainlineChildren[0] ?? (children.length === 1 ? children[0] : undefined);
-        if (!nextNode) break;
-        if (visitedNodeIds.has(nextNode.id)) {
-          throw new Error(`The variation "${root.variation_name}" contains a cycle.`);
-        }
-        variationPath.push(nextNode);
-        visitedNodeIds.add(nextNode.id);
-        parentNodeId = nextNode.id;
-      }
+      const resolved = variationPath(savedNodes, variation.id);
+      const root = resolved.root;
+      const ancestorPath = resolved.ancestorPath;
+      const variationNodes = resolved.path;
 
       const validationGame = new Chess();
-      for (const node of variationPath) {
+      for (const node of variationNodes) {
         const move = validationGame.move(node.move_san);
         if (!move || validationGame.fen() !== node.fen_after) {
           throw new Error(`Could not validate saved move ${node.move_san}.`);
@@ -784,11 +807,11 @@ export default function DashboardPage() {
       }
 
       game.reset();
-      for (const node of variationPath) game.move(node.move_san);
+      for (const node of variationNodes) game.move(node.move_san);
 
       setPosition(game.fen());
       setSessionNodes(savedNodes);
-      setCurrentPath(variationPath.map((node) => node.id));
+      setCurrentPath(variationNodes.map((node) => node.id));
       setActiveLineStartIndex(ancestorPath.length);
       setIsUntitledVariation(false);
       setViewedMoveCount(null);
@@ -1080,15 +1103,23 @@ export default function DashboardPage() {
 
     return (
       <div key={variation.id}>
-        <button
-          type="button"
-          onClick={() => requestNavigation({ type: "variation", opening, variation })}
-          disabled={loadingOpeningId !== null || deletingOpeningId !== null}
-          aria-current={activeVariationName && activeOpeningId === opening.id && currentPath[activeLineStartIndex] === variation.id ? "true" : undefined}
-          className="saved-variation flex w-full min-w-0 items-center rounded-md px-2 py-1.5 text-left text-xs text-muted transition-colors hover:bg-white/5 hover:text-ink disabled:cursor-wait disabled:opacity-60"
-        >
-          <span className="min-w-0 flex-1 truncate">{variation.variation_name}</span>
-        </button>
+        {sidebarRename?.type === "variation" && sidebarRename.id === variation.id ? (
+          <form className="flex items-center gap-1 px-1 py-1" onSubmit={(event) => { event.preventDefault(); void saveSidebarRename(); }}>
+            <input autoFocus value={sidebarRename.name} onChange={(event) => setSidebarRename({ ...sidebarRename, name: event.target.value })} onKeyDown={(event) => { if (event.key === "Escape") setSidebarRename(null); }} aria-label={`Rename ${variation.variation_name}`} className="min-w-0 flex-1 rounded border border-accent bg-transparent px-1.5 py-1 text-xs text-ink outline-none" />
+            <button type="submit" className="rounded px-1.5 py-1 text-xs text-accent hover:bg-white/10">Save</button>
+          </form>
+        ) : <div className="group/variation flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => requestNavigation({ type: "variation", opening, variation })}
+            disabled={loadingOpeningId !== null || deletingOpeningId !== null}
+            aria-current={activeVariationName && activeOpeningId === opening.id && currentPath[activeLineStartIndex] === variation.id ? "true" : undefined}
+            className="saved-variation flex min-w-0 flex-1 items-center rounded-md px-2 py-1.5 text-left text-xs text-muted transition-colors hover:bg-white/5 hover:text-ink disabled:cursor-wait disabled:opacity-60"
+          >
+            <span className="min-w-0 flex-1 truncate">{variation.variation_name}</span>
+          </button>
+          <button type="button" onClick={() => beginSidebarRename("variation", variation.id, variation.variation_name)} aria-label={`Rename ${variation.variation_name}`} title="Rename" className="rounded p-1 text-muted opacity-0 transition-opacity hover:bg-white/10 hover:text-ink group-hover/variation:opacity-100 focus:opacity-100"><Pencil size={12} /></button>
+        </div>}
         {children.length > 0 && (
           <div className="ml-3 border-l border-white/10 pl-2">
             {children.map((child) => renderSavedVariation(opening, child, allVariations, nextAncestors))}
@@ -1129,7 +1160,7 @@ export default function DashboardPage() {
           </p>
           <nav className="flex flex-col gap-0.5">
             {isLoadingOpenings ? (
-              <p className="px-2 py-2 text-sm text-muted">Loading openings...</p>
+              <p className="px-2 py-2 text-sm text-muted">Loading openings…</p>
             ) : openingListError ? (
               <p role="alert" className="px-2 py-2 text-sm text-error">
                 {openingListError}
@@ -1154,8 +1185,13 @@ export default function DashboardPage() {
                         isActive ? "bg-white/5" : ""
                       }`}
                     >
-                      <button
-                        onClick={() => requestNavigation({ type: "opening", opening, startVariation: false })}
+                      {sidebarRename?.type === "opening" && sidebarRename.id === opening.id ? (
+                        <form className="flex min-w-0 flex-1 items-center gap-1 px-2 py-1" onSubmit={(event) => { event.preventDefault(); void saveSidebarRename(); }}>
+                          <input autoFocus value={sidebarRename.name} onChange={(event) => setSidebarRename({ ...sidebarRename, name: event.target.value })} onKeyDown={(event) => { if (event.key === "Escape") setSidebarRename(null); }} aria-label={`Rename ${opening.name}`} className="min-w-0 flex-1 rounded border border-accent bg-transparent px-1.5 py-1 text-sm text-ink outline-none" />
+                          <button type="submit" className="rounded px-1.5 py-1 text-xs text-accent hover:bg-white/10">Save</button>
+                        </form>
+                      ) : <button
+                        onClick={() => { setExpandedOpeningId(isExpanded ? null : opening.id); requestNavigation({ type: "opening", opening, startVariation: false }); }}
                         disabled={loadingOpeningId !== null || deletingOpeningId !== null}
                         aria-expanded={isExpanded}
                         className={`flex min-w-0 flex-1 items-center justify-between rounded-md px-2.5 py-2 text-left text-sm transition-colors disabled:cursor-wait disabled:opacity-60 ${
@@ -1163,15 +1199,15 @@ export default function DashboardPage() {
                         }`}
                       >
                         <span className="truncate">
-                          {loadingOpeningId === opening.id ? "Loading..." : opening.name}
+                          {loadingOpeningId === opening.id ? "Loading…" : opening.name}
                         </span>
                         <ChevronRight
                           size={14}
-                          className={`shrink-0 transition-transform ${
+                          className={`shrink-0 transition-transform motion-reduce:transition-none ${
                             isExpanded ? "rotate-90 opacity-60" : "opacity-0 group-hover:opacity-100"
                           }`}
                         />
-                      </button>
+                      </button>}
                       {isActive && confirmingDeleteId !== opening.id && (
                         <button
                           type="button"
@@ -1192,7 +1228,7 @@ export default function DashboardPage() {
                             disabled={deletingOpeningId !== null}
                             className="rounded px-1.5 py-1 text-xs font-medium text-error transition-colors hover:bg-error/10 disabled:opacity-50"
                           >
-                            {deletingOpeningId === opening.id ? "Deleting..." : "Delete"}
+                            {deletingOpeningId === opening.id ? "Deleting…" : "Delete"}
                           </button>
                           <button
                             type="button"
@@ -1205,19 +1241,10 @@ export default function DashboardPage() {
                           </button>
                         </div>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteOpeningError("");
-                            setConfirmingDeleteId(opening.id);
-                          }}
-                          disabled={loadingOpeningId !== null || deletingOpeningId !== null}
-                          aria-label={`Delete ${opening.name}`}
-                          title={`Delete ${opening.name}`}
-                          className="mr-1 shrink-0 rounded p-1 text-muted opacity-0 transition-colors hover:bg-error/10 hover:text-error focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"
-                        >
-                          <Trash2 size={14} />
-                        </button>
+                        <>
+                          <button type="button" onClick={() => beginSidebarRename("opening", opening.id, opening.name)} disabled={loadingOpeningId !== null || deletingOpeningId !== null} aria-label={`Rename ${opening.name}`} title="Rename" className="mr-0.5 shrink-0 rounded p-1 text-muted opacity-0 transition-opacity hover:bg-white/10 hover:text-ink focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"><Pencil size={13} /></button>
+                          <button type="button" onClick={() => { setDeleteOpeningError(""); setConfirmingDeleteId(opening.id); }} disabled={loadingOpeningId !== null || deletingOpeningId !== null} aria-label={`Delete ${opening.name}`} title={`Delete ${opening.name}`} className="mr-1 shrink-0 rounded p-1 text-muted opacity-0 transition-colors hover:bg-error/10 hover:text-error focus:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"><Trash2 size={14} /></button>
+                        </>
                       )}
                     </div>
                     {isExpanded && (
@@ -1241,6 +1268,7 @@ export default function DashboardPage() {
               {deleteOpeningError}
             </p>
           )}
+          {sidebarRenameError && <p role="alert" className="px-2 py-2 text-sm text-error">{sidebarRenameError}</p>}
         </div>
 
         <div className="border-t border-white/5 p-3">
@@ -1264,7 +1292,7 @@ export default function DashboardPage() {
               className="flex items-center gap-2.5 rounded-md px-2.5 py-2 text-sm text-muted transition-colors hover:bg-white/5 hover:text-error disabled:cursor-wait disabled:opacity-50"
             >
               <LogOut size={16} />
-              {isSigningOut ? "Signing Out..." : "Sign Out"}
+              {isSigningOut ? "Signing Out…" : "Sign Out"}
             </button>
             {signOutError && (
               <p role="alert" className="px-2.5 py-1 text-xs text-error">
@@ -1319,7 +1347,7 @@ export default function DashboardPage() {
               onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = colors.accent)}
             >
               <Save size={15} />
-              {isSavingLine ? "Saving..." : activeVariationName || isUntitledVariation ? "Save variation" : "Save main line"}
+                      {isSavingLine ? "Saving…" : activeVariationName || isUntitledVariation ? "Save variation" : "Save main line"}
             </button>
           </div>
         </header>
@@ -1446,7 +1474,7 @@ export default function DashboardPage() {
                           className="rounded-md px-2.5 py-1.5 text-xs font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                           style={{ backgroundColor: colors.accent, color: colors.accentText }}
                         >
-                          {isSavingLine ? "Saving..." : "Confirm Save"}
+                          {isSavingLine ? "Saving…" : "Confirm Save"}
                         </button>
                       </div>
                     </form>
@@ -1531,7 +1559,7 @@ export default function DashboardPage() {
                     event.currentTarget.style.backgroundColor = colors.accent;
                   }}
                 >
-                  {isCreatingOpening ? "Creating..." : "Create Opening"}
+                  {isCreatingOpening ? "Creating…" : "Create Opening"}
                 </button>
               </div>
             </form>
@@ -1606,7 +1634,7 @@ export default function DashboardPage() {
                     className="rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50"
                     style={{ backgroundColor: colors.accent, color: colors.accentText }}
                   >
-                    {isSavingLine ? "Saving..." : "Save and Continue"}
+                    {isSavingLine ? "Saving…" : "Save and Continue"}
                   </button>
                 </div>
               </form>
