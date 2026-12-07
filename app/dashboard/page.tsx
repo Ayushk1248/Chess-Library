@@ -109,18 +109,33 @@ function findParentVariationId(
 }
 
 function groupSavedVariations(nodes: (VariationAncestorNode & { opening_id: string })[]) {
-  return nodes.reduce<Record<string, SavedVariation[]>>((grouped, node) => {
-    if (!node.variation_name) return grouped;
-    grouped[node.opening_id] ??= [];
-    grouped[node.opening_id].push({
+  const grouped = nodes.reduce<Record<string, SavedVariation[]>>((result, node) => {
+    if (!node.variation_name) return result;
+    result[node.opening_id] ??= [];
+    result[node.opening_id].push({
       id: node.id,
       opening_id: node.opening_id,
       variation_name: node.variation_name,
       parent_node_id: node.parent_node_id,
       parent_variation_id: findParentVariationId(node.parent_node_id, nodes),
     });
-    return grouped;
+    return result;
   }, {});
+
+  // Numbered alternatives are siblings, even if an older draft accidentally
+  // stored one numbered line beneath another numbered line.
+  for (const variations of Object.values(grouped)) {
+    const byId = new Map(variations.map((variation) => [variation.id, variation]));
+    for (const variation of variations) {
+      const parent = variation.parent_variation_id ? byId.get(variation.parent_variation_id) : undefined;
+      if (!parent) continue;
+      const stem = variation.variation_name.replace(/\s+(?:line\s*)?\d+$/i, "").trim().toLowerCase();
+      const parentStem = parent.variation_name.replace(/\s+(?:line\s*)?\d+$/i, "").trim().toLowerCase();
+      if (stem && stem === parentStem) variation.parent_variation_id = parent.parent_variation_id;
+    }
+  }
+
+  return grouped;
 }
 
 export default function DashboardPage() {
