@@ -88,6 +88,8 @@ type PendingNavigation =
   | { type: "delete-opening"; opening: Opening }
   | { type: "sign-out" };
 
+type PracticeState = { originFen: string; moves: SessionNode[] };
+
 function findParentVariationId(
   parentNodeId: string | null,
   nodes: VariationAncestorNode[]
@@ -192,6 +194,7 @@ export default function DashboardPage() {
   const [trimError, setTrimError] = useState("");
   const [sidebarRename, setSidebarRename] = useState<{ type: "opening" | "variation"; id: string; name: string } | null>(null);
   const [sidebarRenameError, setSidebarRenameError] = useState("");
+  const [practiceState, setPracticeState] = useState<PracticeState | null>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -258,6 +261,7 @@ export default function DashboardPage() {
   const lastPathNode = currentPathNodes.at(-1);
   const visibleMoveCount = viewedMoveCount ?? sanMoves.length;
   const isViewingHistory = viewedMoveCount !== null;
+  const isPracticingPosition = practiceState !== null;
 
   useEffect(() => {
     if (!isUntitledVariation || sanMoves.length === 0) return;
@@ -274,8 +278,24 @@ export default function DashboardPage() {
 
   const onPieceDrop = useCallback(
     ({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }) => {
-      if (!targetSquare || viewedMoveCount !== null || isSavingLine) return false;
+      if (!targetSquare || isSavingLine) return false;
       try {
+        if (viewedMoveCount !== null) {
+          const practiceGame = new Chess(position);
+          const move = practiceGame.move({ from: sourceSquare, to: targetSquare, promotion: "q" });
+          if (move === null) return false;
+          const parentNode = practiceState?.moves.at(-1) ?? currentPathNodes[activeLineStartIndex + visibleMoveCount - 1];
+          const node: SessionNode = {
+            id: crypto.randomUUID(), parent_node_id: parentNode?.id ?? null, move_san: move.san,
+            fen_after: practiceGame.fen(), move_number: Number(move.before.split(" ")[5]),
+            is_mainline: false, variation_name: null, isSaved: false,
+          };
+          setPracticeState(current => ({ originFen: current?.originFen ?? position, moves: [...(current?.moves ?? []), node] }));
+          setPosition(practiceGame.fen());
+          setLineError("");
+          return true;
+        }
+
         const move = game.move({ from: sourceSquare, to: targetSquare, promotion: "q" });
         if (move === null) return false;
         const node: SessionNode = {
@@ -300,17 +320,29 @@ export default function DashboardPage() {
         return false;
       }
     },
-    [currentPath, game, isVariationLine, viewedMoveCount, isSavingLine]
+    [activeLineStartIndex, currentPath, currentPathNodes, game, isVariationLine, position, practiceState, viewedMoveCount, visibleMoveCount, isSavingLine]
   );
 
   function handleSelectMove(moveCount: number) {
     try {
+      setPracticeState(null);
       const selected = repertoirePosition(currentPathNodes, activeLineStartIndex, moveCount);
       setPosition(selected.fen);
       setViewedMoveCount(selected.count === sanMoves.length ? null : selected.count);
       setLineError("");
     } catch (error) {
       setLineError(error instanceof Error ? error.message : "Could not navigate this line.");
+    }
+  }
+
+  function returnToSavedPosition() {
+    setPracticeState(null);
+    try {
+      const selected = repertoirePosition(currentPathNodes, activeLineStartIndex, visibleMoveCount);
+      setPosition(selected.fen);
+      setLineError("");
+    } catch (error) {
+      setLineError(error instanceof Error ? error.message : "Could not restore the saved position.");
     }
   }
 
@@ -389,6 +421,7 @@ export default function DashboardPage() {
     game.reset();
     for (const node of pathNodes) game.move(node.move_san);
     setSessionNodes(nodes);
+    setPracticeState(null);
     setCurrentPath(path);
     setActiveLineStartIndex(lineStart);
     setActiveVariationName(variation);
@@ -1098,7 +1131,7 @@ export default function DashboardPage() {
   const chessboardOptions = {
     position,
     onPieceDrop,
-    allowDragging: !isViewingHistory && !isSavingLine,
+    allowDragging: !isSavingLine,
     boardOrientation: orientation,
     darkSquareStyle: { backgroundColor: colors.boardDark },
     lightSquareStyle: { backgroundColor: colors.boardLight },
@@ -1354,11 +1387,11 @@ export default function DashboardPage() {
             </button>
             <button
               onClick={() => handleSaveLine()}
-              disabled={!activeOpeningId || pendingNodeCount === 0 || isSavingLine || isUntitledVariation}
+              disabled={!activeOpeningId || pendingNodeCount === 0 || isSavingLine || isUntitledVariation || isPracticingPosition}
               className="flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40"
               style={{ backgroundColor: colors.accent, color: colors.accentText }}
               onMouseEnter={(e) => {
-                if (activeOpeningId && pendingNodeCount > 0 && !isSavingLine && !isUntitledVariation) {
+                if (activeOpeningId && pendingNodeCount > 0 && !isSavingLine && !isUntitledVariation && !isPracticingPosition) {
                   e.currentTarget.style.backgroundColor = colors.accentHover;
                 }
               }}
@@ -1410,11 +1443,11 @@ export default function DashboardPage() {
               </div>
               {activeOpeningId && <div className="move-branch-context">
                 <p>{selectedMove ? `After ${moveLabel(selectedMove)}` : "Starting position"}</p>
-                <button type="button" className="quiet-action" onClick={handleOpenBranchModal}
-                  disabled={isSavingLine || isUntitledVariation || loadingOpeningId !== null}>
-                  <GitBranch size={16} /> Branch from this move
-                </button>
-                <span>{isUntitledVariation ? "Save this line before branching." : "Select any move below to choose a different position."}</span>
+                 {isPracticingPosition ? <button type="button" className="practice-reset-button" onClick={returnToSavedPosition}><Undo2 size={16} /> Return to saved position</button> : <button type="button" className="quiet-action" onClick={handleOpenBranchModal}
+                   disabled={isSavingLine || isUntitledVariation || loadingOpeningId !== null}>
+                   <GitBranch size={16} /> Branch from this move
+                 </button>}
+                 <span>{isPracticingPosition ? "Practice moves are temporary and will not be saved." : isUntitledVariation ? "Save this line before branching." : "Select any move below to choose a different position."}</span>
                 {visibleMoveCount < sanMoves.length && <button type="button" className="trim-continuation-button" onClick={requestTrimContinuation} disabled={isSavingLine || pendingNodeCount > 0}>Remove following moves</button>}
                 {visibleMoveCount < sanMoves.length && pendingNodeCount > 0 && <span>Save or cancel your unsaved moves before removing a continuation.</span>}
                 {removalUndo && removalUndo.openingId === activeOpeningId && <div className="trim-undo" role="status">Continuation removed.<button type="button" disabled={isSavingLine} onClick={undoTrimContinuation}>Undo removal</button></div>}

@@ -47,6 +47,13 @@ test('imports multiple games without mixing positions or metadata', () => {
   assert.equal(games[1].nodes[0].parent, null);
 });
 
+test('skips header-only study chapters before playable games', () => {
+  const games = parsePgn('[Event "Folder"]\n[ChapterName "Empty"]\n*\n\n[Opening "Playable"]\n1. e4 e5 *');
+  assert.equal(games.length, 1);
+  assert.equal(games[0].name, 'Playable');
+  assert.deepEqual(games[0].mainline, ['e4', 'e5']);
+});
+
 test('rejects an invalid later game rather than returning a partial batch', () => {
   assert.throws(() => parsePgn('1. e4 e5 *\n[Event "Bad game"]\n1. e5 *'), /Game 2: invalid move/);
 });

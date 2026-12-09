@@ -234,6 +234,8 @@ button.bg-error { color: var(--color-on-accent); }
 .move-branch-context { margin-top: 16px; border-top: 1px solid var(--color-rule); padding-top: 12px; }
 .move-branch-context p { font-size: 14px; margin-bottom: 8px; font-weight: 600; }
 .move-branch-context .quiet-action { width: 100%; gap: 8px; font-size: 14px; padding-inline: 8px; }
+.move-branch-context .practice-reset-button { display: inline-flex; align-items: center; justify-content: center; width: 100%; gap: 8px; min-height: 46px; padding: 10px 12px; border: 1px solid var(--color-error); border-radius: 6px; color: var(--color-error); background: color-mix(in srgb, var(--color-error) 12%, transparent); font-size: 14px; font-weight: 700; }
+.move-branch-context .practice-reset-button:hover { color: var(--color-on-accent); background: var(--color-error); }
 .move-branch-context > span { display: block; font-size: 14px; color: var(--color-muted); margin-top: 8px; }
 .move-branch-context button:disabled { opacity: .5; cursor: not-allowed; }
 

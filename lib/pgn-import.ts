@@ -44,7 +44,16 @@ export function parsePgn(source: string): ImportedGame[] {
   function finish() {
     if (branches.length) fail("close every variation with a matching parenthesis.");
     if (!nodes.length) {
-      if (Object.keys(headers).length) fail("this game has no moves to import.");
+      // Some study exports include chapter/folder records with headers but no
+      // moves. They are metadata separators, not playable games.
+      headers = {};
+      nodes = [];
+      mainline = [];
+      chess = new Chess();
+      parent = null;
+      pendingBranch = false;
+      variationCount = 0;
+      ended = false;
       return;
     }
     if (games.length >= PGN_MAX_GAMES) fail(`import at most ${PGN_MAX_GAMES} games at a time.`);
@@ -73,7 +82,7 @@ export function parsePgn(source: string): ImportedGame[] {
     const token = match[0];
     if (/^\s|^[{;]/.test(token)) continue;
     if (match[1]) {
-      if (nodes.length) finish();
+      if (nodes.length || ended) finish();
       const value = match[2].replace(/\\(["\\])/g, "$1");
       headers[match[1]] = value;
       if (match[1] === "FEN" && value !== DEFAULT_POSITION) {
@@ -103,7 +112,6 @@ export function parsePgn(source: string): ImportedGame[] {
     }
     if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) {
       if (branches.length) fail("place the game result after all variations.");
-      if (!nodes.length) fail("this game has no moves to import.");
       ended = true;
       continue;
     }
