@@ -241,6 +241,20 @@ button.bg-error { color: var(--color-on-accent); }
 
 .trim-continuation-button { display: block; width: 100%; min-height: 44px; margin-top: 8px; padding: 8px; font-size: 14px; color: var(--color-error); border-radius: 6px; }
 .trim-continuation-button:hover { background: var(--color-raised); }
+.board-with-engine { display: flex; align-items: stretch; gap: 10px; }
+.engine-analysis { display: flex; flex-direction: column; align-items: center; gap: 8px; width: 56px; }
+.engine-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 34px; padding: 5px; border: 1px solid var(--color-rule); border-radius: 6px; color: var(--color-muted); background: var(--color-panel); font-size: 11px; font-weight: 600; }
+.engine-toggle:hover, .engine-toggle.is-on { color: var(--color-ink); border-color: var(--color-accent); }
+.engine-readout { display: flex; flex: 1; align-items: stretch; gap: 8px; width: 100%; min-height: 180px; }
+.engine-eval-wrap { position: relative; width: 18px; overflow: hidden; border: 1px solid var(--color-rule); border-radius: 3px; background: var(--color-ink); }
+.engine-eval-fill { position: absolute; inset-inline: 0; bottom: 0; background: var(--color-accent); transition: height 180ms ease; }
+.engine-score { position: absolute; inset-inline: -10px; top: 50%; display: flex; justify-content: center; color: var(--color-ink); font-size: 10px; font-weight: 700; transform: translateY(-50%); }
+.engine-copy { display: flex; min-width: 0; flex-direction: column; gap: 3px; padding-top: 24px; color: var(--color-muted); font-size: 11px; writing-mode: vertical-rl; transform: rotate(180deg); }
+.engine-copy strong { color: var(--color-ink); font-size: 14px; }
+.engine-spin { animation: engine-spin 900ms linear infinite; }
+@keyframes engine-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .engine-eval-fill { transition: none; } .engine-spin { animation: none; } }
+@media (max-width: 760px) { .board-with-engine { gap: 6px; } .engine-analysis { width: 42px; } .engine-copy { display: none; } }
 .trim-dialog { position: fixed; inset: 0; margin: auto; width: min(480px, calc(100% - 32px)); max-height: 90dvh; overflow-y: auto; padding: 24px; background: var(--color-panel); color: var(--color-ink); border: 1px solid var(--color-rule); border-radius: 8px; }
 .trim-dialog::backdrop { background: var(--color-overlay); }
 .trim-dialog h2 { font-size: 24px; margin-bottom: 16px; }
