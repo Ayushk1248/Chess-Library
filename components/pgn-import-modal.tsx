@@ -6,6 +6,8 @@ import { parsePgn, PGN_MAX_BYTES, type ImportedGame } from "@/lib/pgn-import";
 import { supabaseBrowser } from "@/lib/supabase/client";
 
 export type ImportedOpening = { id: string; name: string; created_at: string };
+const IMPORT_CHUNK_MAX_GAMES = 5;
+const IMPORT_CHUNK_MAX_MOVES = 8_000;
 
 export function PgnImportModal({ onClose, onImported }: {
   onClose: () => void;
@@ -20,6 +22,7 @@ export function PgnImportModal({ onClose, onImported }: {
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const [saved, setSaved] = useState<ImportedOpening[] | null>(null);
+  const [importProgress, setImportProgress] = useState("");
 
   useEffect(() => {
     const element = dialog.current;
@@ -72,25 +75,44 @@ export function PgnImportModal({ onClose, onImported }: {
       return;
     }
     setBusy(true);
+    setImportProgress("");
     try {
       const { data: { user }, error: authError } = await supabaseBrowser.auth.getUser();
       if (authError || !user) throw new Error("Sign in before importing PGN. Your preview is still here.");
-      const { data, error: saveError } = await supabaseBrowser.rpc("import_pgn_repertoires", {
-        p_games: games.map(game => ({ name: game.name.trim(), nodes: game.nodes })),
-      });
-      if (saveError) {
-        if (saveError.code === "PGRST202" || saveError.code === "42883") {
-          throw new Error("PGN import is not enabled on this server yet. Contact the site administrator, then retry.");
+      const chunks: ImportedGame[][] = [];
+      let chunk: ImportedGame[] = [];
+      let chunkMoves = 0;
+      for (const game of games) {
+        if (chunk.length && (chunk.length >= IMPORT_CHUNK_MAX_GAMES || chunkMoves + game.nodes.length > IMPORT_CHUNK_MAX_MOVES)) {
+          chunks.push(chunk);
+          chunk = [];
+          chunkMoves = 0;
         }
-        throw new Error(saveError.message || "Could not import the PGN. Your preview is still here.");
+        chunk.push(game);
+        chunkMoves += game.nodes.length;
       }
-      const imported = data as ImportedOpening[];
+      if (chunk.length) chunks.push(chunk);
+
+      const imported: ImportedOpening[] = [];
+      for (const [index, batch] of chunks.entries()) {
+        setImportProgress(`Importing batch ${index + 1} of ${chunks.length}…`);
+        const { data, error: saveError } = await supabaseBrowser.rpc("import_pgn_repertoires", {
+          p_games: batch.map(game => ({ name: game.name.trim(), nodes: game.nodes })),
+        });
+        if (saveError) {
+          if (saveError.code === "PGRST202" || saveError.code === "42883") {
+            throw new Error("PGN import is not enabled on this server yet. Contact the site administrator, then retry.");
+          }
+          throw new Error(saveError.message || "Could not import the PGN. Your preview is still here.");
+        }
+        imported.push(...(data as ImportedOpening[]));
+      }
       // Mark the committed batch before refreshing the library, so a refresh failure cannot cause a duplicate import.
       setSaved(imported);
       await onImported(imported);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not import the PGN.");
-    } finally { setBusy(false); }
+    } finally { setBusy(false); setImportProgress(""); }
   }
 
   return (
@@ -126,6 +148,7 @@ export function PgnImportModal({ onClose, onImported }: {
               <p id="pgn-help" className="pgn-help">Up to 50 games and 50,000 moves. Main lines and nested variations are saved. Comments and annotations are omitted. Standard starting position only.</p>
             </>
           )}
+          {importProgress && <p className="pgn-help" role="status">{importProgress}</p>}
           <p id="pgn-error" className="pgn-error" role="alert">{error}</p>
         </div>
         <footer className="pgn-footer">

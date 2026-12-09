@@ -21,7 +21,7 @@ BEGIN
     IF jsonb_typeof(p_games) IS DISTINCT FROM 'array'
        OR jsonb_array_length(p_games) NOT BETWEEN 1 AND 50
        OR octet_length(p_games::text) > 5000000 THEN
-        RAISE EXCEPTION 'Import between 1 and 50 games, with at most 5000 moves.';
+        RAISE EXCEPTION 'Import between 1 and 50 games, with at most 50000 moves.';
     END IF;
 
     FOR game IN SELECT value FROM jsonb_array_elements(p_games) LOOP
@@ -32,8 +32,8 @@ BEGIN
             RAISE EXCEPTION 'Each imported opening needs a name and moves.';
         END IF;
         total_moves := total_moves + jsonb_array_length(game->'nodes');
-        IF total_moves > 5000 THEN
-            RAISE EXCEPTION 'Import at most 5000 moves at a time.';
+        IF total_moves > 50000 THEN
+            RAISE EXCEPTION 'Import at most 50000 moves at a time.';
         END IF;
         INSERT INTO public.openings AS o (user_id, name)
         VALUES (auth.uid(), trim(game->>'name')) RETURNING o.* INTO imported;
