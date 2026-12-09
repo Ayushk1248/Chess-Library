@@ -123,7 +123,7 @@ export function PgnImportModal({ onClose, onImported }: {
               {filename && <p className="pgn-help">Loaded: {filename}</p>}
               <label className="pgn-paste-label" htmlFor="pgn-source">Or paste PGN</label>
               <textarea id="pgn-source" value={source} disabled={reading} spellCheck={false} aria-invalid={Boolean(error)} aria-describedby="pgn-help pgn-error" placeholder={'[Opening "Sicilian Defense"]\n\n1. e4 c5 2. Nf3 d6 *'} onChange={event => { readVersion.current.version++; setSource(event.target.value); setFilename(""); setError(""); }} />
-              <p id="pgn-help" className="pgn-help">Up to 50 games and 5,000 moves. Main lines and nested variations are saved. Comments and annotations are omitted. Standard starting position only.</p>
+              <p id="pgn-help" className="pgn-help">Up to 50 games and 50,000 moves. Main lines and nested variations are saved. Comments and annotations are omitted. Standard starting position only.</p>
             </>
           )}
           <p id="pgn-error" className="pgn-error" role="alert">{error}</p>

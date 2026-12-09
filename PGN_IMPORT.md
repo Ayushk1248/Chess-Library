@@ -8,6 +8,6 @@ Each game creates a separate opening. Existing openings and unsaved board work s
 
 Comments, numeric annotation glyphs, and other annotations are not stored. Only standard chess from the normal starting position is supported. Unsupported FEN positions and variants are rejected explicitly.
 
-Limits: 1 MB, 50 games, 5,000 total moves, and 32 variation levels per import. A batch is validated before saving and committed in one database transaction, so a failed batch creates no partial openings. Existing row-level security applies to all writes.
+Limits: 1 MB, 50 games, 50,000 total moves, and 32 variation levels per import. A batch is validated before saving and committed in one database transaction, so a failed batch creates no partial openings. Existing row-level security applies to all writes.
 
 Run `npm test` for parser regression tests. Run `npx tsc --noEmit` for type checking and `npx next build --webpack` for the production build. This workspace's Turbopack subprocess issue also affects the default build command.

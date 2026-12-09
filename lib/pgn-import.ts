@@ -2,7 +2,7 @@ import { Chess, DEFAULT_POSITION } from "chess.js";
 
 export const PGN_MAX_BYTES = 1_000_000;
 export const PGN_MAX_GAMES = 50;
-export const PGN_MAX_MOVES = 5_000;
+export const PGN_MAX_MOVES = 50_000;
 
 export type ImportedNode = {
   parent: number | null;
