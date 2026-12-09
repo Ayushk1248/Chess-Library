@@ -32,6 +32,7 @@ import { signOutUser } from "@/lib/auth/supabase-auth";
 import { DeleteAccountButton } from "@/components/delete-account-button";
 import { PgnImportModal, type ImportedOpening } from "@/components/pgn-import-modal";
 import { BranchModal, type BranchLine } from "@/components/branch-modal";
+import { EngineAnalysis } from "@/components/engine-analysis";
 
 const WORKSPACE_COLORS = {
   appBg: "var(--color-canvas)", sidebarBg: "var(--color-panel)",
@@ -1405,7 +1406,7 @@ export default function DashboardPage() {
 
         <div className="study-stage">
           <div className="study-board">
-            <Chessboard options={chessboardOptions} />
+            <div className="board-with-engine"><EngineAnalysis fen={position} /><Chessboard options={chessboardOptions} /></div>
           </div>
 
           <div
