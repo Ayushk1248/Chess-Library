@@ -34,7 +34,7 @@ export function EngineAnalysis({ fen }: { fen: string }) {
       if (line === "readyok") {
         ready = true;
         worker.postMessage(`position fen ${fen}`);
-        worker.postMessage("go depth 12");
+        worker.postMessage("go depth 16");
       }
       const info = line.match(/info depth (\d+).*?score (cp|mate) (-?\d+)/);
       if (info) {
@@ -58,7 +58,7 @@ export function EngineAnalysis({ fen }: { fen: string }) {
     </button>
     {enabled && <div className="engine-readout">
       <div className="engine-eval-wrap"><div className="engine-eval-fill" style={{ height: `${barPercent(result)}%` }} /><span className="engine-score">{thinking ? <LoaderCircle size={13} className="engine-spin" /> : formatScore(result)}</span></div>
-      <div className="engine-copy"><strong>{thinking ? "Calculating…" : formatScore(result)}</strong><span>{result.bestMove ? `Best: ${result.bestMove}` : "Depth pending"}</span>{error && <span className="text-error">{error}</span>}</div>
+      <div className="engine-copy"><strong>{thinking ? "…" : formatScore(result)}</strong><span>{result.bestMove ? `Best ${result.bestMove}` : `Depth ${result.depth || "—"}`}</span>{error && <span className="text-error">{error}</span>}</div>
     </div>}
   </div>;
 }

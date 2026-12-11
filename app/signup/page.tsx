@@ -48,9 +48,11 @@ export default function SignupPage() {
     setLoading('google')
 
     try {
+      window.localStorage.setItem('chess-library-auth-intent', 'signup')
       const { error } = await signInWithOAuth('google')
       if (error) throw error
     } catch (err) {
+      window.localStorage.removeItem('chess-library-auth-intent')
       setLoading(null)
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
     }
@@ -126,7 +128,7 @@ export default function SignupPage() {
             className="flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-white/5 py-3 text-sm font-semibold text-ink transition hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading === 'google' ? <Spinner /> : <GoogleIcon />}
-            Continue with Google
+            Sign up with Google
           </button>
 
           <div className="relative">

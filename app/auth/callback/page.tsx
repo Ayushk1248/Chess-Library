@@ -41,9 +41,12 @@ function AuthCallbackContent() {
       }
 
       if (result.redirectUrl === '/setup-profile') {
+        const intent = window.localStorage.getItem('chess-library-auth-intent')
+        window.localStorage.removeItem('chess-library-auth-intent')
         // New user: go directly to profile setup; success animation plays after they submit
-        router.replace('/setup-profile')
+        router.replace(`/setup-profile?mode=${intent === 'login' ? 'login' : 'signup'}`)
       } else {
+        window.localStorage.removeItem('chess-library-auth-intent')
         // Returning user: show success animation, then go to the final destination
         router.replace(`/login/success?next=${encodeURIComponent(result.redirectUrl)}`)
       }

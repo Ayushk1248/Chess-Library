@@ -29,6 +29,8 @@ export async function signUpWithEmail(email: string, password: string, username:
       data: {
         username: username,
         display_name: username,
+        profile_completed: true,
+        password_setup: true,
       },
     },
   })
@@ -167,6 +169,21 @@ export async function updateUserProfile(updates: { username?: string; display_na
   return { data, error }
 }
 
+export async function markPasswordSetupComplete() {
+  const supabase = createSupabaseBrowserClient()
+  if (!supabase) {
+    return { data: null, error: getMissingEnvError() }
+  }
+
+  const { data, error } = await supabase.auth.updateUser({
+    data: {
+      profile_completed: true,
+      password_setup: true,
+    },
+  })
+  return { data, error }
+}
+
 export async function isNewUser(): Promise<{ isNew: boolean; error: Error | null }> {
   try {
     const supabase = createSupabaseBrowserClient()
@@ -180,7 +197,8 @@ export async function isNewUser(): Promise<{ isNew: boolean; error: Error | null
     }
 
     const username = data.user.user_metadata?.username
-    return { isNew: !username, error: null }
+    const passwordSetup = data.user.user_metadata?.password_setup === true
+    return { isNew: !username || !passwordSetup, error: null }
   } catch (err) {
     return { isNew: false, error: err instanceof Error ? err : new Error('Unknown error') }
   }
@@ -242,10 +260,11 @@ export async function handleOAuthCallback(): Promise<{
 
     const user = data.user
     const hasUsername = !!user.user_metadata?.username
+    const hasPasswordSetup = user.user_metadata?.password_setup === true
 
     let redirectUrl = '/dashboard'
     
-    if (!hasUsername) {
+    if (!hasUsername || !hasPasswordSetup) {
       redirectUrl = '/setup-profile'
     }
 

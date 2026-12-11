@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import { signInWithEmail, signInWithOAuth } from '@/lib/auth/supabase-auth'
+import { signInWithEmail, signInWithOAuth, markPasswordSetupComplete } from '@/lib/auth/supabase-auth'
 
 function GoogleIcon() {
   return (
@@ -58,9 +58,12 @@ function LoginContent() {
     setLoading('google')
 
     try {
+      window.sessionStorage.removeItem('chess-library-password-authenticated')
+      window.localStorage.setItem('chess-library-auth-intent', 'login')
       const { error } = await signInWithOAuth('google')
       if (error) throw error
     } catch (err) {
+      window.localStorage.removeItem('chess-library-auth-intent')
       setLoading(null)
       setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.')
     }
@@ -79,6 +82,10 @@ function LoginContent() {
       const { data, error } = await signInWithEmail(email.trim(), password)
       if (error) throw error
       if (data?.user) {
+        // Older email accounts predate the explicit profile/password marker.
+        // A successful password login is safe proof that this account has one.
+        await markPasswordSetupComplete()
+        window.sessionStorage.setItem('chess-library-password-authenticated', '1')
         router.push('/login/success?next=' + encodeURIComponent('/dashboard'))
       }
     } catch (err) {
@@ -113,7 +120,7 @@ function LoginContent() {
             className="flex w-full items-center justify-center gap-3 rounded-lg border border-white/10 bg-white/5 py-3 text-sm font-semibold text-ink transition hover:bg-white/10 disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {loading === 'google' ? <Spinner /> : <GoogleIcon />}
-            Continue with Google
+            Sign in with Google
           </button>
 
           <div className="relative">

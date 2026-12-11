@@ -3,10 +3,11 @@
 import { Crown } from "lucide-react"
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { getCurrentUser, updatePassword, updateUserProfile, isNewUser, getLinkedIdentities } from '@/lib/auth/supabase-auth'
+import { getCurrentUser, updatePassword, updateUserProfile, markPasswordSetupComplete, isNewUser, getLinkedIdentities } from '@/lib/auth/supabase-auth'
 
 export default function SetupProfilePage() {
   const router = useRouter()
+  const [cameFromLogin, setCameFromLogin] = useState(false)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -17,6 +18,7 @@ export default function SetupProfilePage() {
   const [linkedProviders, setLinkedProviders] = useState<string[]>([])
 
   useEffect(() => {
+    setCameFromLogin(new URLSearchParams(window.location.search).get('mode') === 'login')
     checkAndSetup()
   }, [])
 
@@ -94,6 +96,11 @@ export default function SetupProfilePage() {
       })
       if (profileError) throw profileError
 
+      const { error: completionError } = await markPasswordSetupComplete()
+      if (completionError) throw completionError
+
+      window.sessionStorage.setItem('chess-library-password-authenticated', '1')
+
       router.push('/login/success')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save profile. Please try again.')
@@ -134,8 +141,14 @@ export default function SetupProfilePage() {
           <Crown size={28} className="text-accent mx-auto" aria-hidden="true" />
         </div>
 
-        <h1 className="mb-2 text-center text-xl font-bold text-ink">Complete your profile</h1>
-        <p className="mb-7 text-center text-sm text-muted">Set up your username and password to get started</p>
+        <h1 className="mb-2 text-center text-xl font-bold text-ink">
+          {cameFromLogin ? 'Create your account first' : 'Complete your profile'}
+        </h1>
+        <p className="mb-7 text-center text-sm text-muted">
+          {cameFromLogin
+            ? 'This Google account is not registered yet. Choose a username and password to create your Chess Library account.'
+            : 'Set up your username and password to get started'}
+        </p>
 
         {error && (
           <p className="mb-4 rounded-lg border border-error/30 bg-error/10 px-4 py-2.5 text-center text-sm text-error">

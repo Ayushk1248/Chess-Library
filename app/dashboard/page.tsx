@@ -3,6 +3,7 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Chess } from "chess.js";
 import { continuationToRemove } from "@/lib/repertoire-trim";
 import { TrimContinuationDialog } from "@/components/trim-continuation-dialog";
@@ -89,7 +90,7 @@ type PendingNavigation =
   | { type: "delete-opening"; opening: Opening }
   | { type: "sign-out" };
 
-type PracticeState = { originFen: string; moves: SessionNode[] };
+type PracticeState = { originFen: string; startMoveCount: number; moves: SessionNode[] };
 
 function findParentVariationId(
   parentNodeId: string | null,
@@ -142,6 +143,7 @@ function groupSavedVariations(nodes: (VariationAncestorNode & { opening_id: stri
 }
 
 export default function DashboardPage() {
+  const router = useRouter();
   const { toggleTheme } = useTheme();
   const colors = WORKSPACE_COLORS;
   const [libraryOpen, setLibraryOpen] = useState(false);
@@ -211,6 +213,10 @@ export default function DashboardPage() {
         const { data: { user }, error: userError } = await supabaseBrowser.auth.getUser();
         if (userError) throw userError;
         if (!user) throw new Error("Sign in to view your openings.");
+        if (user.user_metadata?.password_setup !== true) {
+          router.replace("/setup-profile?mode=login");
+          return;
+        }
 
         const { data, error } = await supabaseBrowser
           .from("openings")
@@ -252,7 +258,7 @@ export default function DashboardPage() {
     return () => {
       isMounted = false;
     };
-  }, []);
+  }, [router]);
 
   const currentPathNodes = currentPath
     .map((nodeId) => sessionNodes.find((node) => node.id === nodeId))
@@ -260,9 +266,16 @@ export default function DashboardPage() {
   const sanMoves = currentPathNodes.slice(activeLineStartIndex).map((node) => node.move_san);
   const pendingNodeCount = sessionNodes.filter((node) => !node.isSaved).length;
   const lastPathNode = currentPathNodes.at(-1);
-  const visibleMoveCount = viewedMoveCount ?? sanMoves.length;
+  const visibleMoveCount = practiceState
+    ? practiceState.startMoveCount + practiceState.moves.length
+    : viewedMoveCount ?? sanMoves.length;
   const isViewingHistory = viewedMoveCount !== null;
   const isPracticingPosition = practiceState !== null;
+  const lineNodes = currentPathNodes.slice(activeLineStartIndex);
+  const displayLineNodes = practiceState
+    ? [...lineNodes.slice(0, practiceState.startMoveCount), ...practiceState.moves]
+    : lineNodes;
+  const historyMoveCount = displayLineNodes.length;
 
   useEffect(() => {
     if (!isUntitledVariation || sanMoves.length === 0) return;
@@ -291,7 +304,11 @@ export default function DashboardPage() {
             fen_after: practiceGame.fen(), move_number: Number(move.before.split(" ")[5]),
             is_mainline: false, variation_name: null, isSaved: false,
           };
-          setPracticeState(current => ({ originFen: current?.originFen ?? position, moves: [...(current?.moves ?? []), node] }));
+          setPracticeState(current => ({
+            originFen: current?.originFen ?? position,
+            startMoveCount: current?.startMoveCount ?? visibleMoveCount,
+            moves: [...(current?.moves ?? []), node],
+          }));
           setPosition(practiceGame.fen());
           setLineError("");
           return true;
@@ -339,7 +356,8 @@ export default function DashboardPage() {
   function returnToSavedPosition() {
     setPracticeState(null);
     try {
-      const selected = repertoirePosition(currentPathNodes, activeLineStartIndex, visibleMoveCount);
+      const savedCount = practiceState?.startMoveCount ?? visibleMoveCount;
+      const selected = repertoirePosition(currentPathNodes, activeLineStartIndex, savedCount);
       setPosition(selected.fen);
       setLineError("");
     } catch (error) {
@@ -358,14 +376,14 @@ export default function DashboardPage() {
       if (event.key === "ArrowLeft" && visibleMoveCount > 0) {
         event.preventDefault();
         handleNavigateMove(-1);
-      } else if (event.key === "ArrowRight" && visibleMoveCount < sanMoves.length) {
+      } else if (event.key === "ArrowRight" && visibleMoveCount < historyMoveCount) {
         event.preventDefault();
         handleNavigateMove(1);
       }
     }
     window.addEventListener("keydown", handleHistoryKey);
     return () => window.removeEventListener("keydown", handleHistoryKey);
-  }, [sanMoves.length, visibleMoveCount]);
+  }, [historyMoveCount, visibleMoveCount]);
 
   function beginSidebarRename(type: "opening" | "variation", id: string, name: string) {
     setSidebarRename({ type, id, name });
@@ -1125,9 +1143,8 @@ export default function DashboardPage() {
     }
   }
 
-  const lineNodes = currentPathNodes.slice(activeLineStartIndex);
-  const moveRows = repertoireMoveRows(lineNodes);
-  const selectedMove = currentPathNodes[activeLineStartIndex + visibleMoveCount - 1];
+  const moveRows = repertoireMoveRows(displayLineNodes);
+  const selectedMove = displayLineNodes[visibleMoveCount - 1];
 
   const chessboardOptions = {
     position,
@@ -1428,12 +1445,12 @@ export default function DashboardPage() {
                     <ChevronLeft size={16} />
                   </button>
                   <span className="min-w-10 text-center text-xs tabular-nums text-muted">
-                    {visibleMoveCount}/{sanMoves.length}
+                    {visibleMoveCount}/{historyMoveCount}
                   </span>
                   <button
                     type="button"
                     onClick={() => handleNavigateMove(1)}
-                    disabled={visibleMoveCount === sanMoves.length}
+                    disabled={visibleMoveCount === historyMoveCount}
                     aria-label="Next move"
                     title="Next move"
                     className="rounded p-1 text-muted transition-colors hover:bg-white/10 hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
@@ -1449,8 +1466,8 @@ export default function DashboardPage() {
                    <GitBranch size={16} /> Branch from this move
                  </button>}
                  <span>{isPracticingPosition ? "Practice moves are temporary and will not be saved." : isUntitledVariation ? "Save this line before branching." : "Select any move below to choose a different position."}</span>
-                {visibleMoveCount < sanMoves.length && <button type="button" className="trim-continuation-button" onClick={requestTrimContinuation} disabled={isSavingLine || pendingNodeCount > 0}>Remove following moves</button>}
-                {visibleMoveCount < sanMoves.length && pendingNodeCount > 0 && <span>Save or cancel your unsaved moves before removing a continuation.</span>}
+                {!isPracticingPosition && visibleMoveCount < sanMoves.length && <button type="button" className="trim-continuation-button" onClick={requestTrimContinuation} disabled={isSavingLine || pendingNodeCount > 0}>Remove following moves</button>}
+                {!isPracticingPosition && visibleMoveCount < sanMoves.length && pendingNodeCount > 0 && <span>Save or cancel your unsaved moves before removing a continuation.</span>}
                 {removalUndo && removalUndo.openingId === activeOpeningId && <div className="trim-undo" role="status">Continuation removed.<button type="button" disabled={isSavingLine} onClick={undoTrimContinuation}>Undo removal</button></div>}
               </div>}
             </div>
