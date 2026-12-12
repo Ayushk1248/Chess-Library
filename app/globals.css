@@ -246,8 +246,10 @@ button.bg-error { color: var(--color-on-accent); }
 .engine-toggle { display: inline-flex; align-items: center; justify-content: center; gap: 5px; width: 100%; min-height: 36px; padding: 5px; border: 1px solid var(--color-rule); border-radius: 6px; color: var(--color-muted); background: var(--color-panel); font-size: 11px; font-weight: 600; }
 .engine-toggle:hover, .engine-toggle.is-on { color: var(--color-ink); border-color: var(--color-accent); }
 .engine-readout { display: flex; flex: 1; align-items: stretch; gap: 8px; width: 100%; min-height: 180px; }
-.engine-eval-wrap { position: relative; width: 24px; overflow: hidden; border: 1px solid var(--color-rule); border-radius: 4px; background: #f2f2f2; }
-.engine-eval-fill { position: absolute; inset-inline: 0; bottom: 0; background: #202020; transition: height 180ms ease; }
+.engine-eval-wrap { position: relative; width: 24px; overflow: hidden; border: 1px solid var(--color-rule); border-radius: 4px; background: #202020; }
+.engine-eval-fill { position: absolute; inset-inline: 0; bottom: 0; background: #f2f2f2; transition: height 180ms ease; }
+.engine-eval-wrap.is-black { background: #f2f2f2; }
+.engine-eval-wrap.is-black .engine-eval-fill { background: #202020; }
 .engine-score { position: absolute; inset-inline: 0; top: 50%; display: flex; justify-content: center; color: var(--color-ink); font-size: 10px; font-weight: 700; text-shadow: 0 0 3px rgba(255,255,255,.7); transform: translateY(-50%); }
 .engine-copy { display: flex; min-width: 0; flex-direction: column; align-items: flex-start; gap: 3px; padding-top: 8px; color: var(--color-muted); font-size: 11px; }
 .engine-copy strong { color: var(--color-ink); font-size: 14px; }

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Cpu, LoaderCircle, Power } from "lucide-react";
+import { Chess } from "chess.js";
 
 type EngineResult = { score: number | null; mate: number | null; depth: number; bestMove: string | null };
 
@@ -17,11 +18,27 @@ function barPercent(result: EngineResult) {
   return Math.max(4, Math.min(96, 50 + 50 * (2 / (1 + Math.exp(-result.score / 1.8)) - 1)));
 }
 
-export function EngineAnalysis({ fen }: { fen: string }) {
+function formatBestMove(fen: string, uci: string | null) {
+  if (!uci || uci.length < 4) return null;
+  try {
+    const chess = new Chess(fen);
+    const move = chess.move({
+      from: uci.slice(0, 2),
+      to: uci.slice(2, 4),
+      promotion: uci[4]?.toLowerCase() as "q" | "r" | "b" | "n" | undefined,
+    });
+    return move?.san ?? uci;
+  } catch {
+    return uci;
+  }
+}
+
+export function EngineAnalysis({ fen, orientation }: { fen: string; orientation: "white" | "black" }) {
   const [enabled, setEnabled] = useState(false);
   const [result, setResult] = useState<EngineResult>({ score: null, mate: null, depth: 0, bestMove: null });
   const [thinking, setThinking] = useState(false);
   const [error, setError] = useState("");
+  const bestMoveSan = formatBestMove(fen, result.bestMove);
 
   useEffect(() => {
     if (!enabled) return;
@@ -57,8 +74,8 @@ export function EngineAnalysis({ fen }: { fen: string }) {
       {enabled ? <Power size={14} /> : <Cpu size={14} />} {enabled ? "Engine on" : "Analyze position"}
     </button>
     {enabled && <div className="engine-readout">
-      <div className="engine-eval-wrap"><div className="engine-eval-fill" style={{ height: `${barPercent(result)}%` }} /><span className="engine-score">{thinking ? <LoaderCircle size={13} className="engine-spin" /> : formatScore(result)}</span></div>
-      <div className="engine-copy"><strong>{thinking ? "…" : formatScore(result)}</strong><span>{result.bestMove ? `Best ${result.bestMove}` : `Depth ${result.depth || "—"}`}</span>{error && <span className="text-error">{error}</span>}</div>
+      <div className={`engine-eval-wrap ${orientation === "black" ? "is-black" : ""}`}><div className="engine-eval-fill" style={{ height: `${orientation === "white" ? barPercent(result) : 100 - barPercent(result)}%` }} /><span className="engine-score">{thinking ? <LoaderCircle size={13} className="engine-spin" /> : formatScore(result)}</span></div>
+      <div className="engine-copy"><strong>{thinking ? "…" : formatScore(result)}</strong><span>{bestMoveSan ? `Best ${bestMoveSan}` : `Depth ${result.depth || "—"}`}</span>{error && <span className="text-error">{error}</span>}</div>
     </div>}
   </div>;
 }

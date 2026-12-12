@@ -1423,7 +1423,7 @@ export default function DashboardPage() {
 
         <div className="study-stage">
           <div className="study-board">
-            <div className="board-with-engine"><EngineAnalysis fen={position} /><Chessboard options={chessboardOptions} /></div>
+            <div className="board-with-engine"><EngineAnalysis fen={position} orientation={orientation} /><Chessboard options={chessboardOptions} /></div>
           </div>
 
           <div
